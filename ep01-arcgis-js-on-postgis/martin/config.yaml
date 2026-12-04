@@ -1,0 +1,14 @@
+# Martin vector tile server (https://martin.maplibre.org), open source.
+# Publishes only the PostGIS function from sql/tile_function.sql at http://127.0.0.1:3001/tiles_buildings/{z}/{x}/{y}
+# Edit the connection string to match your database.
+listen_addresses: '127.0.0.1:3001'
+cache_size_mb: 512          # set 0 to make every tile a live PostGIS query (that is how the "cold" number was measured)
+postgres:
+  connection_string: 'postgresql://postgres:postgres@localhost:5432/arcgis_postgis'
+  auto_publish: false
+  functions:
+    tiles_buildings:
+      schema: public
+      function: tiles_buildings
+      minzoom: 0
+      maxzoom: 18

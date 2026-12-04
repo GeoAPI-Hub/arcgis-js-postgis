@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ArcGIS JS 5.2 on PostGIS</title>
+  <!-- ArcGIS Maps SDK for JavaScript 5.2: one module tag loads core + map components + Calcite -->
+  <script type="module" src="https://js.arcgis.com/5.2/"></script>
+  <style>
+    html, body { margin: 0; height: 100%; background: #111; font-family: "Segoe UI", sans-serif; }
+    arcgis-map { display: block; height: 100%; }
+    #hud { position: absolute; top: 16px; right: 16px; z-index: 10; background: rgba(10,14,22,.88);
+           color: #e8eef7; padding: 12px 16px; border-radius: 10px; font: 15px/1.5 Consolas, monospace;
+           min-width: 300px; border: 1px solid #2b3a52; }
+    #hud b { color: #38d0ff; }
+  </style>
+</head>
+<body>
+  <arcgis-map center="80.2400,13.0500" zoom="11">
+    <arcgis-zoom slot="top-left"></arcgis-zoom>
+  </arcgis-map>
+  <div id="hud">mode: <b id="mode"></b><br />status: <span id="status">loading SDK...</span><br />
+    <span id="stats"></span></div>
+
+  <script type="module">
+    const qs = new URLSearchParams(location.search);
+    const mode = qs.get("mode") || "tiles";
+    const $ = (id) => document.getElementById(id);
+    $("mode").textContent = mode;
+    const bench = (window.__bench = { mode, t0: performance.now(), events: {} });
+    const mark = (k) => { bench.events[k] = Math.round(performance.now() - bench.t0); };
+    // longest frozen frame (main thread blocked) while loading
+    bench.maxFrameGap = 0;
+    let last = performance.now();
+    (function tick(now) { bench.maxFrameGap = Math.max(bench.maxFrameGap, Math.round(now - last)); last = now; requestAnimationFrame(tick); })(last);
+
+    const [Basemap, TileLayer, GeoJSONLayer, VectorTileLayer, reactiveUtils] = await $arcgis.import([
+      "@arcgis/core/Basemap.js",
+      "@arcgis/core/layers/TileLayer.js",
+      "@arcgis/core/layers/GeoJSONLayer.js",
+      "@arcgis/core/layers/VectorTileLayer.js",
+      "@arcgis/core/core/reactiveUtils.js",
+    ]);
+    mark("sdk");
+
+    const mapEl = document.querySelector("arcgis-map");
+    // Keyless basemap: Esri's raster Dark Gray Canvas tile service (no API key, no sign-in)
+    // ?basemap=dark-gray-vector tries an ArcGIS basemap style id instead (needs an API key)
+    window.addEventListener("error", (e) => (bench.errors = [...(bench.errors || []), String(e.message)]));
+    mapEl.basemap = qs.get("basemap") || new Basemap({
+      baseLayers: [new TileLayer({ url: "https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer" })],
+    });
+    if (qs.get("zoom")) mapEl.zoom = +qs.get("zoom");
+    if (qs.get("center")) mapEl.center = qs.get("center").split(",").map(Number);
+    if (qs.has("nohud")) $("hud").style.display = "none";
+    await mapEl.viewOnReady();
+    mark("view");
+
+    let layer;
+    if (mode === "tiles") {
+      // Martin serves Mapbox Vector Tiles straight from a PostGIS function
+      layer = new VectorTileLayer({
+        style: {
+          version: 8,
+          sources: { pg: { type: "vector", tiles: ["http://127.0.0.1:3001/tiles_buildings/{z}/{x}/{y}"], minzoom: 0, maxzoom: 18 } },
+          layers: [{
+            id: "buildings", type: "circle", source: "pg", "source-layer": qs.get("srclayer") || "buildings",
+            paint: {
+              "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1.2, 15, 2.5, 17, 4],
+              "circle-color": ["interpolate", ["linear"], ["get", "n"], 1, "#38d0ff", 20, "#ffd23f", 80, "#ff5a36"],
+              "circle-opacity": 0.85,
+            },
+          }],
+        },
+      });
+    } else {
+      // The naive way: one GeoJSON FeatureCollection from our tiny PostGIS API
+      const limit = mode === "small" ? "?limit=5000" : "";
+      layer = new GeoJSONLayer({
+        url: "/api/buildings.geojson" + limit,
+        renderer: { type: "simple", symbol: { type: "simple-marker", size: 3, color: "#38d0ff", outline: null } },
+      });
+    }
+    mapEl.map.add(layer);
+    $("status").textContent = "fetching...";
+
+    const lv = await mapEl.view.whenLayerView(layer);
+    mark("layerview");
+    await reactiveUtils.whenOnce(() => !lv.updating);
+    mark("drawn");
+    const heap = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null;
+    bench.heapMB = heap;
+    bench.done = true;
+    $("status").textContent = `drawn in ${(bench.events.drawn / 1000).toFixed(1)} s`;
+    $("stats").innerHTML = `JS heap: <b>${heap ?? "?"} MB</b>`;
+
+    // Click anywhere: PostGIS counts buildings within 500 m (ST_DWithin on geography)
+    mapEl.addEventListener("arcgisViewClick", async (e) => {
+      const p = e.detail.mapPoint;
+      const t = performance.now();
+      const r = await fetch(`/api/near?lon=${p.longitude}&lat=${p.latitude}&r=500`).then((x) => x.json());
+      const rows = Object.entries(r.by_subtype || {}).map(([k, v]) => `<tr><td>${k}</td><td style="text-align:right">${v.toLocaleString()}</td></tr>`).join("");
+      mapEl.openPopup({
+        title: `${r.total.toLocaleString()} buildings within 500 m`,
+        content: `<p>PostGIS ST_DWithin: <b>${r.db_ms} ms</b> in the database, ${Math.round(performance.now() - t)} ms round trip</p><table>${rows}</table>`,
+        location: p,
+      });
+      bench.lastNear = r;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Same back end, MapLibre GL JS front end</title>
+  <!-- The swap: same Martin tiles, same Python API, different front-end library. Nothing changed on the server. -->
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" />
+  <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
+  <style>html, body, #map { margin: 0; height: 100%; background: #111; }</style>
+</head>
+<body>
+  <div id="map"></div>
+  <script>
+    const qs = new URLSearchParams(location.search);
+    const map = new maplibregl.Map({
+      container: "map",
+      center: (qs.get("center") || "80.24,13.05").split(",").map(Number),
+      zoom: +(qs.get("zoom") || 11) - 1,   // MapLibre zoom = ArcGIS/Web Mercator zoom - 1 (512 px tiles)
+      style: {
+        version: 8,
+        sources: {
+          // same keyless Esri raster basemap as the ArcGIS page
+          base: { type: "raster", tileSize: 256, attribution: "Esri, HERE, Garmin, USGS",
+                  tiles: ["https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"] },
+          // SAME Martin vector tiles from PostGIS
+          pg: { type: "vector", tiles: ["http://127.0.0.1:3001/tiles_buildings/{z}/{x}/{y}"], minzoom: 0, maxzoom: 18 },
+        },
+        layers: [
+          { id: "base", type: "raster", source: "base" },
+          { id: "buildings", type: "circle", source: "pg", "source-layer": "buildings",
+            paint: {
+              "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1.2, 15, 2.5, 17, 4],
+              "circle-color": ["interpolate", ["linear"], ["get", "n"], 1, "#38d0ff", 20, "#ffd23f", 80, "#ff5a36"],
+              "circle-opacity": 0.85,
+            } },
+        ],
+      },
+    });
+    map.once("idle", () => (window.__ready = true));
+    // SAME PostGIS query endpoint for the popup
+    map.on("click", async (e) => {
+      const { lng, lat } = e.lngLat;
+      const r = await fetch(`/api/near?lon=${lng}&lat=${lat}&r=500`).then((x) => x.json());
+      new maplibregl.Popup().setLngLat(e.lngLat)
+        .setHTML(`<b>${r.total.toLocaleString()} buildings within 500 m</b><br>PostGIS ST_DWithin: ${r.db_ms} ms`).addTo(map);
+      window.__near = r;
+    });
+  </script>
+</body>
+</html>

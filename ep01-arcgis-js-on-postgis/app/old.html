@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>4.x-style code on the 5.2 CDN</title>
+<style>html,body,#viewDiv{margin:0;height:100%}</style>
+<!-- a typical older tutorial: AMD require() + MapView + Legend widget, but pointing at 5.2 -->
+<link rel="stylesheet" href="https://js.arcgis.com/5.2/esri/themes/light/main.css">
+<script src="https://js.arcgis.com/5.2/"></script>
+<script>
+  window.__log = [];
+  window.addEventListener("error", (e) => window.__log.push("error: " + e.message));
+  const _w = console.warn; console.warn = (...a) => { window.__log.push("warn: " + a.join(" ")); _w(...a); };
+  setTimeout(() => {
+    try {
+      require(["esri/Map", "esri/views/MapView", "esri/widgets/Legend"], (Map, MapView, Legend) => {
+        const view = new MapView({ container: "viewDiv", map: new Map({ basemap: "dark-gray-vector" }), center: [80.24, 13.05], zoom: 11 });
+        view.ui.add(new Legend({ view }), "bottom-left");
+        window.__log.push("require() worked");
+      });
+    } catch (e) { window.__log.push("caught: " + e.message); }
+  }, 3000);
+</script></head>
+<body><div id="viewDiv"></div></body></html>
