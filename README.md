@@ -18,7 +18,7 @@ The whole back end is open source. ArcGIS JS is only the front end, and because 
 
 | # | Folder | What it covers |
 |---|---|---|
-| 1 | [`ep01-arcgis-js-on-postgis`](ep01-arcgis-js-on-postgis/) | 1.1M PostGIS buildings in ArcGIS JS 5.2: GeoJSONLayer vs Martin vector tiles (24 s vs 2 s), ST_DWithin popups, the same back end in MapLibre, 3 traps |
+| 1 | [`ep01-arcgis-js-on-postgis`](https://github.com/GeoAPI-Hub/arcgis-js-postgis/tree/main/ep01-arcgis-js-on-postgis) | 1.1M PostGIS buildings in ArcGIS JS 5.2: GeoJSONLayer vs Martin vector tiles (24 s vs 2 s), ST_DWithin popups, the same back end in MapLibre, 3 traps |
 
 Each episode folder is self-contained, with its own README and run steps.
 
