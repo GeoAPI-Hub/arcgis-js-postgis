@@ -2,12 +2,12 @@
 
 Code for **ArcGIS JS + PostGIS, Episode 1** on the TechStack Spatial YouTube channel.
 
-Put a million PostGIS features on an ArcGIS Maps SDK for JavaScript **5.2** map with a fully **open-source back end**. Then swap the front end for MapLibre without touching the server.
+Put a million PostGIS features on an ArcGIS Maps SDK for JavaScript **5.2** map with a fully **open-source back end**. Then swap the front end for MapLibre or OpenLayers without touching the server.
 
 ```
  Browser        FRONT END (swappable)   ArcGIS Maps SDK for JS 5.2  (app/index.html)
                                          or MapLibre GL JS            (app/maplibre.html)
-                                         or OpenLayers ...
+                                         or OpenLayers                (app/openlayers.html)
                    |  standard formats only: MVT vector tiles, GeoJSON, JSON
                    v
  Open source    Martin tile server  +  small Python API (app/server.py)
@@ -61,6 +61,7 @@ Open:
 - `http://127.0.0.1:8766/?mode=geojson`: ArcGIS JS + the whole table as GeoJSON (the obvious way)
 - `http://127.0.0.1:8766/?mode=small`: first 5,000 rows as GeoJSON
 - `http://127.0.0.1:8766/maplibre.html`: the same back end with MapLibre GL JS
+- `http://127.0.0.1:8766/openlayers.html`: the same back end with OpenLayers 10
 - `http://127.0.0.1:8766/old.html`: trap demo: 4.x-style AMD code on the 5.2 CDN (white page)
 
 Options: `&center=lon,lat&zoom=16` moves the map to your own box. `&srclayer=building` reproduces the silent wrong `source-layer` trap. `&nohud` hides the stats box.
@@ -75,6 +76,7 @@ Options: `&center=lon,lat&zoom=16` moves the map to your own box. `&srclayer=bui
 | `app/server.py` | ~110-line Python API: `/api/buildings.geojson`, `/api/near` (ST_DWithin 500 m) |
 | `app/index.html` | ArcGIS Maps SDK 5.2: `<arcgis-map>` component, GeoJSONLayer or VectorTileLayer, popup |
 | `app/maplibre.html` | Same tiles and API with MapLibre GL JS |
+| `app/openlayers.html` | Same tiles and API with OpenLayers 10 |
 | `bench/bench.py`, `bench/extras.py` | Playwright + Chrome measurements (needs `pip install playwright`) |
 
 ## Three traps from the video

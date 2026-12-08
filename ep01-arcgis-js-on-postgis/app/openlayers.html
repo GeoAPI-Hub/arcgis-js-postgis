@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Same back end, OpenLayers front end</title>
+  <!-- The swap: same Martin tiles, same Python API, different front-end library. Nothing changed on the server. -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10/ol.css" />
+  <script src="https://cdn.jsdelivr.net/npm/ol@10/dist/ol.js"></script>
+  <style>
+    html, body, #map { margin: 0; height: 100%; background: #111; }
+    #popup { background: #fff; color: #111; font: 13px system-ui, sans-serif; padding: 8px 10px;
+             border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.4); white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="popup"></div>
+  <script>
+    const qs = new URLSearchParams(location.search);
+    const center = (qs.get("center") || "80.24,13.05").split(",").map(Number);
+
+    // Same colours as the ArcGIS and MapLibre pages: n = buildings in the grid cell (1 from z15 up)
+    const ramp = [[1, [56, 208, 255]], [20, [255, 210, 63]], [80, [255, 90, 54]]];
+    function colour(n) {
+      if (n <= ramp[0][0]) return ramp[0][1];
+      for (let i = 1; i < ramp.length; i++) {
+        const [n0, c0] = ramp[i - 1], [n1, c1] = ramp[i];
+        if (n <= n1) { const t = (n - n0) / (n1 - n0); return c0.map((v, k) => Math.round(v + (c1[k] - v) * t)); }
+      }
+      return ramp[ramp.length - 1][1];
+    }
+    const cache = {};
+    function style(feature, resolution) {
+      // zoom in the 512 px tile scale the MapLibre/ArcGIS styles use (OpenLayers zoom - 1)
+      const z = Math.log2(156543.03392804097 / resolution) - 1;
+      const r = z <= 10 ? 1.2 : z >= 17 ? 4 : z <= 15 ? 1.2 + (z - 10) * 0.26 : 2.5 + (z - 15) * 0.75;
+      const c = colour(feature.get("n") || 1);
+      const key = c.join() + "|" + r.toFixed(1);
+      return cache[key] || (cache[key] = new ol.style.Style({
+        image: new ol.style.Circle({ radius: r, fill: new ol.style.Fill({ color: [...c, 0.85] }) }),
+      }));
+    }
+
+    const map = new ol.Map({
+      target: "map",
+      layers: [
+        // same keyless Esri raster basemap as the ArcGIS page
+        new ol.layer.Tile({ source: new ol.source.XYZ({
+          url: "https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+          attributions: "Esri, HERE, Garmin, USGS", maxZoom: 16 }) }),
+        // SAME Martin vector tiles from PostGIS ('buildings' = the layer name inside ST_AsMVT)
+        new ol.layer.VectorTile({
+          source: new ol.source.VectorTile({
+            format: new ol.format.MVT({ layers: ["buildings"] }),
+            url: "http://127.0.0.1:3001/tiles_buildings/{z}/{x}/{y}",
+            maxZoom: 18,
+          }),
+          style,
+        }),
+      ],
+      view: new ol.View({ center: ol.proj.fromLonLat(center), zoom: +(qs.get("zoom") || 11) }),
+    });
+    map.once("rendercomplete", () => (window.__ready = true));
+
+    // SAME PostGIS query endpoint for the popup
+    const popup = new ol.Overlay({ element: document.getElementById("popup"), positioning: "bottom-center", offset: [0, -8] });
+    map.addOverlay(popup);
+    map.on("singleclick", async (e) => {
+      const [lng, lat] = ol.proj.toLonLat(e.coordinate);
+      const r = await fetch(`/api/near?lon=${lng}&lat=${lat}&r=500`).then((x) => x.json());
+      popup.getElement().innerHTML = `<b>${r.total.toLocaleString()} buildings within 500 m</b><br>PostGIS ST_DWithin: ${r.db_ms} ms`;
+      popup.setPosition(e.coordinate);
+      window.__near = r;
+    });
+  </script>
+</body>
+</html>
