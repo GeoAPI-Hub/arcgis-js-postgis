@@ -45,7 +45,7 @@
 
     const mapEl = document.querySelector("arcgis-map");
     // Keyless basemap: Esri's raster Dark Gray Canvas tile service (no API key, no sign-in)
-    // ?basemap=dark-gray-vector tries an ArcGIS basemap style id instead (needs an API key)
+    // ?basemap=dark-gray-vector uses an ArcGIS basemap style id instead (tested 2026-12-04: loaded with no API key)
     window.addEventListener("error", (e) => (bench.errors = [...(bench.errors || []), String(e.message)]));
     mapEl.basemap = qs.get("basemap") || new Basemap({
       baseLayers: [new TileLayer({ url: "https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer" })],
