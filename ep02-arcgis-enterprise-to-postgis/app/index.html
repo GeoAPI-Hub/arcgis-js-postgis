@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DC street trees: from ArcGIS Enterprise to PostGIS, shown in ArcGIS JS 5.2</title>
+  <!-- Same stack as Episode 1: PostGIS -> Martin vector tiles -> ArcGIS Maps SDK for JavaScript 5.2 (one module tag) -->
+  <script type="module" src="https://js.arcgis.com/5.2/"></script>
+  <style>
+    html, body { margin: 0; height: 100%; background: #111; font-family: "Segoe UI", sans-serif; }
+    arcgis-map { display: block; height: 100%; }
+    #legend { position: absolute; bottom: 24px; right: 16px; z-index: 10; background: rgba(10,14,22,.88); color: #e8eef7;
+              padding: 10px 14px; border-radius: 10px; font: 14px/1.6 "Segoe UI", sans-serif; border: 1px solid #2b3a52; }
+    #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <arcgis-map center="-77.03,38.90" zoom="12">
+    <arcgis-zoom slot="top-left"></arcgis-zoom>
+  </arcgis-map>
+  <div id="legend"></div>
+
+  <script type="module">
+    const qs = new URLSearchParams(location.search);
+    const [Basemap, TileLayer, VectorTileLayer, reactiveUtils] = await $arcgis.import([
+      "@arcgis/core/Basemap.js",
+      "@arcgis/core/layers/TileLayer.js",
+      "@arcgis/core/layers/VectorTileLayer.js",
+      "@arcgis/core/core/reactiveUtils.js",
+    ]);
+    const mapEl = document.querySelector("arcgis-map");
+    // Keyless basemap: Esri's raster Dark Gray Canvas tile service (no API key, no sign-in)
+    mapEl.basemap = new Basemap({
+      baseLayers: [new TileLayer({ url: "https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer" })],
+    });
+    if (qs.get("zoom")) mapEl.zoom = +qs.get("zoom");
+    if (qs.get("center")) mapEl.center = qs.get("center").split(",").map(Number);
+    await mapEl.viewOnReady();
+
+    // Condition labels come from the coded-value domain, through the trees_labeled view (sql/tile_function.sql)
+    const colours = { Excellent: "#3ce68c", Good: "#38d0ff", Fair: "#ffd23f", Poor: "#ff8c3c", Dead: "#ff5454", Unknown: "#7d8aa0" };
+    const layer = new VectorTileLayer({
+      style: {
+        version: 8,
+        sources: { pg: { type: "vector", tiles: ["http://127.0.0.1:3001/tiles_trees/{z}/{x}/{y}"], minzoom: 0, maxzoom: 20 } },
+        layers: [{
+          id: "trees", type: "circle", source: "pg", "source-layer": "trees",
+          paint: {
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1.2, 14, 2.2, 17, 5],
+            // grid cells (no condition) are blue; single trees are coloured by condition
+            "circle-color": ["match", ["coalesce", ["get", "condition"], "cell"],
+              ...Object.entries(colours).flat(), "#38d0ff"],
+            "circle-opacity": 0.85,
+          },
+        }],
+      },
+    });
+    mapEl.map.add(layer);
+    document.getElementById("legend").innerHTML = "<b>Tree condition</b> (zoom in)<br>" +
+      Object.entries(colours).map(([k, c]) => `<i style="background:${c}"></i>${k}`).join("<br>");
+
+    const lv = await mapEl.view.whenLayerView(layer);
+    await reactiveUtils.whenOnce(() => !lv.updating);
+    window.__ready = true;
+  </script>
+</body>
+</html>
